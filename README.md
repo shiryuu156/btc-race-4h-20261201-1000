@@ -14,7 +14,7 @@ which scales with the *square* of trade size — so the bot never trades big:
 
 - **Entry:** ten $100 chunks on the first ten tradable bars (impact ~$0.13
   total vs ~$1.33 for one $1,000 buy).
-- **Filler:** seven $121 sell / $120 rebuy round trips, spaced 16 bars
+- **Filler:** three $121 sell / $120 rebuy round trips, spaced 16 bars
   apart, existing only to clear the 20-trade race bar.
 - **Exit ladder:** five rungs in the last 40 bars sell the position down in
   $100 chunks, so the automatic flatten at the end moves almost nothing.
@@ -23,17 +23,20 @@ which scales with the *square* of trade size — so the bot never trades big:
   holds it to the end.
 
 Everything is level-based, so a rejected order is retried on the next bar;
-a late catch-up forces round trips if fewer than 20 trades have filled by
-bar 180. All decisions use integer arithmetic only — deterministic, no
+a late catch-up tops up round trips from bar 180 if the projected trade
+count (filled so far plus the ladder rungs still to come) would fall below
+the 21-trade plan — so it stays quiet on a clean window and only fires
+when fills actually failed. All decisions use integer arithmetic only — deterministic, no
 clock, no network, no files outside the repo.
 
 ## Results (offline replay mirroring the harness fill model)
 
 Frozen 24h dev window (1,440 bars, +290 bps drift), this exact `main.py`
-run through the protocol against the dev bars: **net PnL +$24.57,
-38 trades, max drawdown 2.80%, 0 rejected orders**. Per 240-bar block (the
-race length): −$3.70 to +$13.20, tracking each block's drift minus ~$3.15
-of costs, ≥29 trades per block. Buy-and-hold makes +$25.32 on the same
+run through the protocol against the dev bars: **net PnL +$25.22,
+30 trades, max drawdown 2.80%, 0 rejected orders**. Per 240-bar block (the
+race length): about −$3.0 to +$13.9, tracking each block's drift minus ~$2.49
+of costs, 21 trades per block. The first 240 bars (a race-length window)
+make −$2.95 with exactly 21 trades. Buy-and-hold makes +$25.32 on the same
 window but only 1 trade (fails the race bar); plain momentum/mean-reversion
 scalpers lose $12–57.
 

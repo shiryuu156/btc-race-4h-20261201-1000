@@ -10,21 +10,22 @@ trip costs about 19 bps at the dev window's pool depth, and most of that is
 price impact, which scales with the SQUARE of the trade size, so the bot
 never trades big. It builds its $1,000 core in ten $100 chunks on the first
 ten bars (impact about $0.13 total instead of $1.33 for one $1,000 buy),
-holds it, and only trades to meet the race bar: seven $121 sell / $120
+holds it, and only trades to meet the race bar: three $121 sell / $120
 rebuy filler round trips, spaced 16 bars apart, plus a five-rung exit ladder
 in the last 40 bars that sells the position down in $100 chunks so the
 automatic flatten at the end has little left to move. If the window runs on
 past bar 245 (the 24-hour dev window, not the 4-hour race), the bot rebuilds
 the core in $100 chunks and holds it to the end. Total expected cost is
-about $3.15 per 240-bar window, against a race ranking decided by the
+about $2.49 per 240-bar window, against a race ranking decided by the
 window's drift, which no bot can predict.
 
 Backtested on the kit's frozen 24-hour dev window (1,440 one-minute bars of
 cbBTC, 30 Nov-1 Dec 2026, +290 bps drift) by running this exact main.py
-through the protocol against the dev bars: net PnL +$24.57, 38 trades, max
+through the protocol against the dev bars: net PnL +$25.22, 30 trades, max
 drawdown 2.80%, 0 rejected orders. Per 240-bar block (the race length) the
-same logic makes -3.7 to +13.2, tracking each block's drift minus about
-$3.15 of costs, with at least 29 trades per block. For comparison,
+same logic makes about -3.0 to +13.9, tracking each block's drift minus about
+$2.49 of costs, with 21 trades per block. The first 240 bars (a race-length
+window) make -$2.95 with exactly 21 trades: 10 entry + 6 filler + 5 ladder. For comparison,
 buy-and-hold makes +$25.32 on the dev window but only 1 trade (it fails the
 race bar), the kit's EMA-cross, momentum and RSI-Bollinger baselines lose
 money on the earlier 24-hour window, and a plain momentum/mean-reversion
@@ -53,7 +54,7 @@ ENTRY_USD = 100_000_000  # $100 in quote units (micro-USDC)
 # Filler: round trips that exist only to clear the 20-trade race bar.
 # Sell $121 worth (a $1 margin over the $100 minimum, so the rebuy still
 # clears $100 even if the fill gaps down), rebuy up to $120.
-FILLER_TRIPS = 7
+FILLER_TRIPS = 3
 FILLER_SELL_USD = 121_000_000
 FILLER_BUY_USD = 120_000_000
 FILLER_FIRST_SELL = 40  # bar index of the first filler sell
@@ -176,7 +177,13 @@ class ChunkedCore:
         # ---- filler round trips (before the ladder): sell a slice, rebuy
         # it on the next bar. Level-based, so a rejected order is retried.
         if idx < LADDER_BARS[0] and held is not None:
-            catch_up = idx >= 180 and self.filled_trades < 20
+            # Backstop: top up only if the projected total (filled so far
+            # plus the ladder rungs still to come) would fall below the
+            # 21-trade plan — i.e. only when fills actually failed. On a
+            # clean window 16 trades are filled by bar 180 with 5 ladder
+            # rungs ahead, so this stays quiet; it still fires whenever a
+            # missed fill would leave the entry short of the 20-trade bar.
+            catch_up = idx >= 180 and self.filled_trades + (len(LADDER_BARS) - self.ladder_i) < 21
             if cash >= min_notional and (self.trips < FILLER_TRIPS or catch_up):
                 self.trips += 1
                 return [{
